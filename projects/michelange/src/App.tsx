@@ -200,13 +200,36 @@ function App() {
       : (currentIndex + direction + stops.length) % stops.length
     setSelected(stops[nextIndex])
   }
-  const reset = () => setSelected(undefined)
+  const reset = () => {
+    audioRef.current?.pause()
+    if (audioRef.current) audioRef.current.currentTime = 0
+    setMusicOn(false)
+    setEntered(false)
+    setSelected(undefined)
+  }
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (event.key === 'Escape') reset()
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
+  }, [])
+  useEffect(() => {
+    const stopAudio = () => {
+      audioRef.current?.pause()
+      setMusicOn(false)
+    }
+    const stopWhenHidden = () => {
+      if (document.visibilityState !== 'visible') stopAudio()
+    }
+    document.addEventListener('visibilitychange', stopWhenHidden)
+    window.addEventListener('pagehide', stopAudio)
+    window.addEventListener('blur', stopAudio)
+    return () => {
+      document.removeEventListener('visibilitychange', stopWhenHidden)
+      window.removeEventListener('pagehide', stopAudio)
+      window.removeEventListener('blur', stopAudio)
+    }
   }, [])
   return <main className={`portfolio ${entered ? 'is-entered' : ''} ${selected ? 'has-selection' : ''}`}>
     <audio ref={audioRef} src={`${import.meta.env.BASE_URL}audio/circe-audio.mp4`} loop preload="none" aria-hidden="true" />

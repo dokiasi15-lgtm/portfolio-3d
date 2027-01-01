@@ -102,7 +102,7 @@ function CityModel({ onSelect, night, compact }: { onSelect: (stop: Stop) => voi
       }
     })
     return clone
-  }, [gltf.scene])
+  }, [gltf.scene, compact])
 
   useEffect(() => {
     model.traverse((object) => {
@@ -161,49 +161,57 @@ const roadPaths: [number, number][][] = [
 
 function RoadNetwork({ compact }: { compact: boolean }) {
   const gltf = useLoader(GLTFLoader, `${import.meta.env.BASE_URL}models/assets/dirt-road.glb`, configureGLTFLoader)
-  const tiles = useMemo(() => {
-    const placements: { position: THREE.Vector3; rotation: THREE.Quaternion }[] = []
+  const road = useMemo(() => {
+    const positions: number[] = []
+    const uvs: number[] = []
+    const indices: number[] = []
+    let vertexOffset = 0
     roadPaths.forEach((path, pathIndex) => {
       const samples = smoothRoad(path)
-      let lastPlaced: THREE.Vector3 | undefined
-      const tileSpacing = compact ? 2.35 : 1.75
+      let travelled = 0
       samples.forEach((sample, index) => {
-        const point = new THREE.Vector3(sample[0], 0, sample[1])
-        if (pathIndex > 0 && point.distanceTo(new THREE.Vector3(-9.5, 0, 0)) < tileSpacing) return
-        if (lastPlaced && point.distanceTo(lastPlaced) < tileSpacing) return
         const before = samples[Math.max(0, index - 1)]
         const after = samples[Math.min(samples.length - 1, index + 1)]
-        const beforeSurface = globeSurfacePoint(before[0], before[1])
-        const afterSurface = globeSurfacePoint(after[0], after[1])
-        const normal = globeNormal(sample[0], sample[1])
-        const tangent = afterSurface.sub(beforeSurface).projectOnPlane(normal).normalize()
-        const right = new THREE.Vector3().crossVectors(normal, tangent).normalize()
-        const frame = new THREE.Matrix4().makeBasis(right, normal, tangent)
-        placements.push({ position: globeSurfacePoint(sample[0], sample[1], 0.055), rotation: new THREE.Quaternion().setFromRotationMatrix(frame) })
-        lastPlaced = point
+        const dx = after[0] - before[0]
+        const dz = after[1] - before[1]
+        const length = Math.hypot(dx, dz) || 1
+        const halfWidth = (pathIndex === 0 ? 0.2 : 0.16) * (1 + 0.06 * Math.sin(index * 1.37 + pathIndex))
+        const sideX = -dz / length * halfWidth
+        const sideZ = dx / length * halfWidth
+        const left = globeSurfacePoint(sample[0] + sideX, sample[1] + sideZ, 0.085)
+        const right = globeSurfacePoint(sample[0] - sideX, sample[1] - sideZ, 0.085)
+        if (index > 0) travelled += Math.hypot(sample[0] - samples[index - 1][0], sample[1] - samples[index - 1][1])
+        positions.push(left.x, left.y, left.z, right.x, right.y, right.z)
+        uvs.push(travelled / 2, 0, travelled / 2, 1)
+        if (index < samples.length - 1) {
+          const start = vertexOffset + index * 2
+          indices.push(start, start + 1, start + 2, start + 1, start + 3, start + 2)
+        }
       })
+      vertexOffset += samples.length * 2
     })
-    gltf.scene.updateMatrixWorld(true)
-    const inverseRoot = gltf.scene.matrixWorld.clone().invert()
-    const sourceMeshes: THREE.Mesh[] = []
-    gltf.scene.traverse((object) => { if (object instanceof THREE.Mesh) sourceMeshes.push(object) })
-    return sourceMeshes.map((source) => {
-      const instances = new THREE.InstancedMesh(source.geometry, source.material, placements.length)
-      instances.castShadow = !compact
-      instances.receiveShadow = true
-      const sourceTransform = inverseRoot.clone().multiply(source.matrixWorld)
-      placements.forEach((placement, index) => {
-        const tileScale = compact ? 0.2 : 0.17
-        const tileTransform = new THREE.Matrix4().compose(placement.position, placement.rotation, new THREE.Vector3(tileScale, tileScale, tileScale))
-        instances.setMatrixAt(index, tileTransform.multiply(sourceTransform))
-      })
-      instances.instanceMatrix.needsUpdate = true
-      instances.computeBoundingBox()
-      instances.computeBoundingSphere()
-      return instances
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+    geometry.setIndex(indices)
+    geometry.computeVertexNormals()
+    geometry.computeBoundingSphere()
+    let terrain: THREE.Mesh | undefined
+    gltf.scene.traverse((object) => {
+      if (!terrain && object instanceof THREE.Mesh && object.name.includes('terrain')) terrain = object
     })
-  }, [gltf.scene, compact])
-  return <group>{tiles.map((mesh, index) => <primitive key={index} object={mesh} />)}</group>
+    const sourceMaterial = terrain?.material
+    const material = (Array.isArray(sourceMaterial) ? sourceMaterial[0] : sourceMaterial)?.clone() ?? new THREE.MeshStandardMaterial({ color: '#b39b72', roughness: 0.96 })
+    material.side = THREE.DoubleSide
+    if (material instanceof THREE.MeshStandardMaterial && material.map) {
+      material.map = material.map.clone()
+      material.map.wrapS = THREE.RepeatWrapping
+      material.map.wrapT = THREE.RepeatWrapping
+      material.map.needsUpdate = true
+    }
+    return { geometry, material }
+  }, [gltf.scene])
+  return <mesh geometry={road.geometry} material={road.material} castShadow={!compact} receiveShadow />
 }
 
 function Marker({ stop, active, onSelect, night }: { stop: Stop; active: boolean; onSelect: (stop: Stop) => void; night: boolean }) {
@@ -241,8 +249,6 @@ function SpecialLandmarks() {
     <group position={map} rotation={[0, -0.22, 0]} ref={(group) => { if (group) orientToGlobe(group, -5.5, -3) }}>
       <mesh position={[0, 0.36, 0]}><boxGeometry args={[2.4, 0.18, 1.7]} /><meshStandardMaterial color="#c9bea7" roughness={0.9} /></mesh>
       <mesh position={[0, 0.48, 0]}><boxGeometry args={[2.14, 0.08, 1.43]} /><meshStandardMaterial color="#526650" roughness={0.96} /></mesh>
-      <mesh position={[0, 0.54, 0]}><boxGeometry args={[1.75, 0.025, 0.11]} /><meshStandardMaterial color="#e1c994" roughness={0.8} /></mesh>
-      <mesh position={[-0.24, 0.56, 0]}><boxGeometry args={[0.1, 0.025, 1.12]} /><meshStandardMaterial color="#e1c994" roughness={0.8} /></mesh>
       <mesh position={[0.18, 0.59, -0.25]}><coneGeometry args={[0.16, 0.32, 4]} /><meshStandardMaterial color="#d4865c" roughness={0.7} /></mesh>
       <mesh position={[0, 0.8, -0.66]}><cylinderGeometry args={[0.045, 0.045, 0.38, 8]} /><meshStandardMaterial color="#d7c7a5" /></mesh>
       <mesh position={[0, 1.02, -0.66]}><sphereGeometry args={[0.09, 10, 8]} /><meshStandardMaterial color="#e8ca8d" emissive="#8d6446" emissiveIntensity={0.18} /></mesh>
@@ -338,20 +344,20 @@ function CloudBelt({ compact }: { compact: boolean }) {
 }
 
 function Globe() {
-  const [soilColor, soilNormal, soilRoughness] = useLoader(THREE.TextureLoader, [
-    `${import.meta.env.BASE_URL}models/assets/ground103/Ground103_1K-JPG_Color.jpg`,
-    `${import.meta.env.BASE_URL}models/assets/ground103/Ground103_1K-JPG_NormalGL.jpg`,
-    `${import.meta.env.BASE_URL}models/assets/ground103/Ground103_1K-JPG_Roughness.jpg`,
+  const [grassColor, grassNormal, grassRoughness] = useLoader(THREE.TextureLoader, [
+    `${import.meta.env.BASE_URL}models/assets/grass004/Grass004_1K-JPG_Color.jpg`,
+    `${import.meta.env.BASE_URL}models/assets/grass004/Grass004_1K-JPG_NormalGL.jpg`,
+    `${import.meta.env.BASE_URL}models/assets/grass004/Grass004_1K-JPG_Roughness.jpg`,
   ])
-  soilColor.colorSpace = THREE.SRGBColorSpace
-  for (const texture of [soilColor, soilNormal, soilRoughness]) {
+  grassColor.colorSpace = THREE.SRGBColorSpace
+  for (const texture of [grassColor, grassNormal, grassRoughness]) {
     texture.wrapS = THREE.RepeatWrapping
     texture.wrapT = THREE.RepeatWrapping
-    texture.repeat.set(7, 4)
+    texture.repeat.set(22, 12)
   }
   return <mesh position={[GLOBE_CENTER_X, GLOBE_CENTER_Y, GLOBE_CENTER_Z]} receiveShadow castShadow>
     <sphereGeometry args={[GLOBE_RADIUS, 72, 56]} />
-    <meshStandardMaterial map={soilColor} normalMap={soilNormal} roughnessMap={soilRoughness} normalScale={new THREE.Vector2(0.28, 0.28)} roughness={0.97} color="#a4a987" />
+    <meshStandardMaterial map={grassColor} normalMap={grassNormal} roughnessMap={grassRoughness} normalScale={new THREE.Vector2(0.16, 0.16)} roughness={0.94} color="#c2cba7" />
   </mesh>
 }
 
