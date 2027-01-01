@@ -102,6 +102,7 @@ function CoverArt() {
 function App() {
   const [entered, setEntered] = useState(false)
   const [selected, setSelected] = useState<Stop>()
+  const [night, setNight] = useState(false)
   const choose = (stop: Stop) => setSelected(stop)
   const reset = () => setSelected(undefined)
   useEffect(() => {
@@ -122,8 +123,9 @@ function App() {
       <div className="cover-bottom"><span>PORTFOLIO INTERACTIF</span><span>FAITES DÉFILER · CHOISISSEZ UN LIEU</span><span>KINSHASA · RDC</span></div>
     </section>}
     {entered && <>
-      <div className="city-canvas"><Suspense fallback={<div className="city-loading">La ville prend forme…</div>}><CityCanvas selected={selected} onSelect={choose} /></Suspense></div>
+      <div className="city-canvas"><Suspense fallback={<div className="city-loading">La ville prend forme…</div>}><CityCanvas selected={selected} onSelect={choose} night={night} /></Suspense></div>
       <header className="city-top"><button className="wordmark" onClick={reset}>MICHELANGE <span>MATABARO</span></button><div className="city-status"><span className="status-dot" /> KINSHASA, RDC <span className="status-separator">/</span> VUE {selected ? 'DE LIEU' : 'DE DESSUS'}</div></header>
+      <button className="day-night-toggle" onClick={() => setNight((value) => !value)} aria-pressed={night} aria-label={night ? 'Passer en mode jour' : 'Passer en mode nuit'}><span aria-hidden="true">{night ? '☼' : '☾'}</span>{night ? 'MODE JOUR' : 'MODE NUIT'}</button>
       {!selected && <div className="city-intro"><p>PORTFOLIO D’ARCHITECTURE · 2026</p><h1>Une ville,<br /><em>plusieurs récits.</em></h1><span>Choisissez un lieu pour entrer dans son histoire.</span></div>}
       <nav className="district-nav" aria-label="Choisir un lieu dans la ville">{stops.map((stop, index) => <button key={stop.id} className={selected?.id === stop.id ? 'active' : ''} onClick={() => choose(stop)}><span>{String(index + 1).padStart(2, '0')}</span>{stop.name}</button>)}</nav>
       {!selected && <div className="city-legend"><span className="legend-dot" /> ROUTES PIÉTONNES <span className="legend-rule" /> TOUCHEZ UN REPÈRE POUR EXPLORER</div>}

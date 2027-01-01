@@ -1,0 +1,1 @@
+import{t as e}from"./michelange-C_Z9aLL0.js";e();
