@@ -159,7 +159,7 @@ const roadPaths: [number, number][][] = [
 function RoadNetwork() {
   const gltf = useLoader(GLTFLoader, `${import.meta.env.BASE_URL}models/assets/dirt-road.glb`)
   const tiles = useMemo(() => {
-    const placed: THREE.Group[] = []
+    const placements: { position: THREE.Vector3; rotation: THREE.Quaternion }[] = []
     roadPaths.forEach((path, pathIndex) => {
       const samples = smoothRoad(path)
       let lastPlaced: THREE.Vector3 | undefined
@@ -175,23 +175,30 @@ function RoadNetwork() {
         const tangent = afterSurface.sub(beforeSurface).projectOnPlane(normal).normalize()
         const right = new THREE.Vector3().crossVectors(normal, tangent).normalize()
         const frame = new THREE.Matrix4().makeBasis(right, normal, tangent)
-        const tile = gltf.scene.clone(true)
-        tile.position.copy(globeSurfacePoint(sample[0], sample[1], 0.055))
-        tile.quaternion.setFromRotationMatrix(frame)
-        tile.scale.setScalar(0.17)
-        tile.traverse((object) => {
-          if (object instanceof THREE.Mesh) {
-            object.castShadow = true
-            object.receiveShadow = true
-          }
-        })
-        placed.push(tile)
+        placements.push({ position: globeSurfacePoint(sample[0], sample[1], 0.055), rotation: new THREE.Quaternion().setFromRotationMatrix(frame) })
         lastPlaced = point
       })
     })
-    return placed
+    gltf.scene.updateMatrixWorld(true)
+    const inverseRoot = gltf.scene.matrixWorld.clone().invert()
+    const sourceMeshes: THREE.Mesh[] = []
+    gltf.scene.traverse((object) => { if (object instanceof THREE.Mesh) sourceMeshes.push(object) })
+    return sourceMeshes.map((source) => {
+      const instances = new THREE.InstancedMesh(source.geometry, source.material, placements.length)
+      instances.castShadow = true
+      instances.receiveShadow = true
+      const sourceTransform = inverseRoot.clone().multiply(source.matrixWorld)
+      placements.forEach((placement, index) => {
+        const tileTransform = new THREE.Matrix4().compose(placement.position, placement.rotation, new THREE.Vector3(0.17, 0.17, 0.17))
+        instances.setMatrixAt(index, tileTransform.multiply(sourceTransform))
+      })
+      instances.instanceMatrix.needsUpdate = true
+      instances.computeBoundingBox()
+      instances.computeBoundingSphere()
+      return instances
+    })
   }, [gltf.scene])
-  return <group>{tiles.map((tile, index) => <primitive key={index} object={tile} />)}</group>
+  return <group>{tiles.map((mesh, index) => <primitive key={index} object={mesh} />)}</group>
 }
 
 function Marker({ stop, active, onSelect, night }: { stop: Stop; active: boolean; onSelect: (stop: Stop) => void; night: boolean }) {
@@ -439,8 +446,30 @@ function ViewControls({ selected }: { selected: Stop | undefined }) {
   return null
 }
 
-function City({ selected, onSelect, night }: { selected: Stop | undefined; onSelect: (stop: Stop) => void; night: boolean }) {
+function SceneAssetGate({ onReady }: { onReady: () => void }) {
+  const base = import.meta.env.BASE_URL
+  useLoader(GLTFLoader, [
+    `${base}models/michelange-city.glb`,
+    `${base}models/assets/dirt-road.glb`,
+    `${base}models/assets/cumulus-cloud.glb`,
+    `${base}models/assets/tree-oak.glb`,
+    `${base}models/assets/tree-detailed.glb`,
+    `${base}models/assets/rock-large-a.glb`,
+    `${base}models/assets/rock-large-d.glb`,
+    `${base}models/assets/pond.glb`,
+  ])
+  useLoader(THREE.TextureLoader, [
+    `${base}models/assets/ground103/Ground103_1K-JPG_Color.jpg`,
+    `${base}models/assets/ground103/Ground103_1K-JPG_NormalGL.jpg`,
+    `${base}models/assets/ground103/Ground103_1K-JPG_Roughness.jpg`,
+  ])
+  useEffect(() => { onReady() }, [onReady])
+  return null
+}
+
+function City({ selected, onSelect, night, onReady }: { selected: Stop | undefined; onSelect: (stop: Stop) => void; night: boolean; onReady: () => void }) {
   return <>
+    <SceneAssetGate onReady={onReady} />
     <color attach="background" args={[night ? '#08121e' : '#b7d3db']} />
     <fog attach="fog" args={[night ? '#172838' : '#d0ded3', 52, 120]} />
     <ambientLight intensity={night ? 0.34 : 0.82} color={night ? '#8198bd' : '#ffffff'} />
@@ -461,8 +490,8 @@ function City({ selected, onSelect, night }: { selected: Stop | undefined; onSel
   </>
 }
 
-export default function CityCanvas({ selected, onSelect, night }: { selected: Stop | undefined; onSelect: (stop: Stop) => void; night: boolean }) {
+export default function CityCanvas({ selected, onSelect, night, onReady }: { selected: Stop | undefined; onSelect: (stop: Stop) => void; night: boolean; onReady: () => void }) {
   return <Canvas shadows dpr={[1, 1.35]} frameloop="demand" camera={{ position: [-14, 96, 14], fov: 52, near: 0.1, far: 220 }} gl={{ antialias: true, powerPreference: 'high-performance' }}>
-    <Suspense fallback={null}><City selected={selected} onSelect={onSelect} night={night} /></Suspense>
+    <Suspense fallback={null}><City selected={selected} onSelect={onSelect} night={night} onReady={onReady} /></Suspense>
   </Canvas>
 }

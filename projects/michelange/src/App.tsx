@@ -1,8 +1,22 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { DefaultLoadingManager } from 'three'
 import { stops, type Artifact, type Stop } from './portfolio-data'
 import './App.css'
 
 const CityCanvas = lazy(() => import('./CityCanvas'))
+
+class CityErrorBoundary extends Component<{ children: ReactNode; onError: () => void }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch(error: Error) {
+    console.error('Le chargement de la scène 3D a échoué.', error)
+    this.props.onError()
+  }
+  render() {
+    if (this.state.failed) return <div className="city-load-error" role="alert"><span>SCÈNE 3D INDISPONIBLE</span><b>La ville n’a pas pu se charger.</b><p>Vérifie ta connexion, puis recharge cette page.</p><button onClick={() => window.location.reload()}>RECHARGER</button></div>
+    return this.props.children
+  }
+}
 
 function ArrowIcon() {
   return <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M5 15 15 5M6 5h9v9" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -108,9 +122,40 @@ function App() {
   const [selected, setSelected] = useState<Stop>()
   const [night, setNight] = useState(false)
   const [musicOn, setMusicOn] = useState(false)
+  const [loadingProgress, setLoadingProgress] = useState(0)
+  const [cityReady, setCityReady] = useState(false)
   const audioRef = useRef<HTMLAudioElement | null>(null)
+  const markCityReady = useCallback(() => {
+    setLoadingProgress(100)
+    setCityReady(true)
+  }, [])
+  useEffect(() => {
+    const manager = DefaultLoadingManager
+    const previousStart = manager.onStart
+    const previousProgress = manager.onProgress
+    const previousLoad = manager.onLoad
+    manager.onStart = (url, loaded, total) => {
+      previousStart?.(url, loaded, total)
+      setLoadingProgress(Math.round((loaded / total) * 100))
+    }
+    manager.onProgress = (url, loaded, total) => {
+      previousProgress?.(url, loaded, total)
+      setLoadingProgress(Math.round((loaded / total) * 100))
+    }
+    manager.onLoad = () => {
+      previousLoad?.()
+      setLoadingProgress(100)
+    }
+    return () => {
+      manager.onStart = previousStart
+      manager.onProgress = previousProgress
+      manager.onLoad = previousLoad
+    }
+  }, [])
   const choose = (stop: Stop) => setSelected(stop)
   const enterCity = () => {
+    setCityReady(false)
+    setLoadingProgress(0)
     setEntered(true)
     const playback = audioRef.current?.play()
     if (playback) void playback.then(() => setMusicOn(true)).catch(() => setMusicOn(false))
@@ -152,7 +197,7 @@ function App() {
       <div className="cover-bottom"><span>PORTFOLIO INTERACTIF</span><span>FAITES DÉFILER · CHOISISSEZ UN LIEU</span><span>KINSHASA · RDC</span></div>
     </section>}
     {entered && <>
-      <div className="city-canvas"><Suspense fallback={<div className="city-loading">La ville prend forme…</div>}><CityCanvas selected={selected} onSelect={choose} night={night} /></Suspense></div>
+      <div className="city-canvas"><CityErrorBoundary onError={markCityReady}><Suspense fallback={null}><CityCanvas selected={selected} onSelect={choose} night={night} onReady={markCityReady} /></Suspense></CityErrorBoundary></div>
       <header className="city-top"><button className="wordmark" onClick={reset}>MICHELANGE <span>MATABARO</span></button><div className="city-status"><span className="status-dot" /> KINSHASA, RDC <span className="status-separator">/</span> VUE {selected ? 'DE LIEU' : 'DE DESSUS'}</div></header>
       <button className="day-night-toggle" onClick={() => setNight((value) => !value)} aria-pressed={night} aria-label={night ? 'Passer en mode jour' : 'Passer en mode nuit'}><span aria-hidden="true">{night ? '☼' : '☾'}</span>{night ? 'MODE JOUR' : 'MODE NUIT'}</button>
       <button className="music-toggle" onClick={toggleMusic} aria-pressed={musicOn} aria-label={musicOn ? 'Arrêter la musique' : 'Écouter la musique'}><span aria-hidden="true">{musicOn ? 'Ⅱ' : '▶'}</span>{musicOn ? 'MUSIQUE · ARRÊTER' : 'MUSIQUE · ÉCOUTER'}</button>
@@ -165,6 +210,9 @@ function App() {
       {!selected && <div className="city-legend"><span className="legend-dot" /> ROUTES PIÉTONNES <span className="legend-rule" /> TOUCHEZ UN REPÈRE POUR EXPLORER</div>}
       {selected && <Dossier key={selected.id} stop={selected} close={reset} />}
       <button className="overview-btn" onClick={reset}><span aria-hidden="true">⌂</span> VUE DE DESSUS</button>
+      {!cityReady && <div className="city-preloader" role="status" aria-live="polite" aria-label={`Chargement de la ville : ${loadingProgress} pour cent`}>
+        <div className="preloader-card"><span className="preloader-overline">MICHELANGE MATABARO · KINSHASA</span><h2>La ville prend forme.</h2><p>Préparation du globe, des bâtiments et du paysage.</p><div className="preloader-meter" role="progressbar" aria-label="Chargement de la ville" aria-valuemin={0} aria-valuemax={100} aria-valuenow={loadingProgress}><span style={{ width: `${loadingProgress}%` }} /></div><div className="preloader-caption"><span>CHARGEMENT</span><b>{loadingProgress}%</b></div></div>
+      </div>}
     </>}
   </main>
 }
