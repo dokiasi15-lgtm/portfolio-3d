@@ -124,8 +124,14 @@ function App() {
   const [musicOn, setMusicOn] = useState(false)
   const [loadingProgress, setLoadingProgress] = useState(0)
   const [cityReady, setCityReady] = useState(false)
+  const [sceneError, setSceneError] = useState(false)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const markCityReady = useCallback(() => {
+    setLoadingProgress(100)
+    setCityReady(true)
+  }, [])
+  const markSceneError = useCallback(() => {
+    setSceneError(true)
     setLoadingProgress(100)
     setCityReady(true)
   }, [])
@@ -134,6 +140,7 @@ function App() {
     const previousStart = manager.onStart
     const previousProgress = manager.onProgress
     const previousLoad = manager.onLoad
+    const previousError = manager.onError
     manager.onStart = (url, loaded, total) => {
       previousStart?.(url, loaded, total)
       setLoadingProgress(Math.round((loaded / total) * 100))
@@ -146,15 +153,26 @@ function App() {
       previousLoad?.()
       setLoadingProgress(100)
     }
+    manager.onError = (url) => {
+      previousError?.(url)
+      markSceneError()
+    }
+    const catchRuntimeFailure = () => markSceneError()
+    window.addEventListener('error', catchRuntimeFailure)
+    window.addEventListener('unhandledrejection', catchRuntimeFailure)
     return () => {
       manager.onStart = previousStart
       manager.onProgress = previousProgress
       manager.onLoad = previousLoad
+      manager.onError = previousError
+      window.removeEventListener('error', catchRuntimeFailure)
+      window.removeEventListener('unhandledrejection', catchRuntimeFailure)
     }
-  }, [])
+  }, [markSceneError])
   const choose = (stop: Stop) => setSelected(stop)
   const enterCity = () => {
     setCityReady(false)
+    setSceneError(false)
     setLoadingProgress(0)
     setEntered(true)
     const playback = audioRef.current?.play()
@@ -197,7 +215,7 @@ function App() {
       <div className="cover-bottom"><span>PORTFOLIO INTERACTIF</span><span>FAITES DÉFILER · CHOISISSEZ UN LIEU</span><span>KINSHASA · RDC</span></div>
     </section>}
     {entered && <>
-      <div className="city-canvas"><CityErrorBoundary onError={markCityReady}><Suspense fallback={null}><CityCanvas selected={selected} onSelect={choose} night={night} onReady={markCityReady} /></Suspense></CityErrorBoundary></div>
+      <div className="city-canvas"><CityErrorBoundary onError={markSceneError}><Suspense fallback={null}><CityCanvas selected={selected} onSelect={choose} night={night} onReady={markCityReady} /></Suspense></CityErrorBoundary></div>
       <header className="city-top"><button className="wordmark" onClick={reset}>MICHELANGE <span>MATABARO</span></button><div className="city-status"><span className="status-dot" /> KINSHASA, RDC <span className="status-separator">/</span> VUE {selected ? 'DE LIEU' : 'DE DESSUS'}</div></header>
       <button className="day-night-toggle" onClick={() => setNight((value) => !value)} aria-pressed={night} aria-label={night ? 'Passer en mode jour' : 'Passer en mode nuit'}><span aria-hidden="true">{night ? '☼' : '☾'}</span>{night ? 'MODE JOUR' : 'MODE NUIT'}</button>
       <button className="music-toggle" onClick={toggleMusic} aria-pressed={musicOn} aria-label={musicOn ? 'Arrêter la musique' : 'Écouter la musique'}><span aria-hidden="true">{musicOn ? 'Ⅱ' : '▶'}</span>{musicOn ? 'MUSIQUE · ARRÊTER' : 'MUSIQUE · ÉCOUTER'}</button>
@@ -213,6 +231,7 @@ function App() {
       {!cityReady && <div className="city-preloader" role="status" aria-live="polite" aria-label={`Chargement de la ville : ${loadingProgress} pour cent`}>
         <div className="preloader-card"><span className="preloader-overline">MICHELANGE MATABARO · KINSHASA</span><h2>La ville prend forme.</h2><p>Préparation du globe, des bâtiments et du paysage.</p><div className="preloader-meter" role="progressbar" aria-label="Chargement de la ville" aria-valuemin={0} aria-valuemax={100} aria-valuenow={loadingProgress}><span style={{ width: `${loadingProgress}%` }} /></div><div className="preloader-caption"><span>CHARGEMENT</span><b>{loadingProgress}%</b></div></div>
       </div>}
+      {sceneError && <div className="city-load-error" role="alert"><span>PROBLÈME DE CHARGEMENT</span><b>La ville n’a pas pu s’afficher.</b><p>Recharge la page. Si le problème revient, vérifie ta connexion Internet.</p><button onClick={() => window.location.reload()}>RECHARGER</button></div>}
     </>}
   </main>
 }
