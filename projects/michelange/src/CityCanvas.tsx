@@ -3,7 +3,10 @@ import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { stops, type Stop } from './portfolio-data'
+
+const configureGLTFLoader = (loader: GLTFLoader) => loader.setMeshoptDecoder(MeshoptDecoder)
 
 // The original Mesh_81 is the ground that the Blender models stand on.
 // Keep it and the buildings in one scaled district so their proportions stay linked.
@@ -39,7 +42,7 @@ function orientToGlobe(group: THREE.Group, x: number, z: number) {
 }
 
 function CityModel({ onSelect, night, compact }: { onSelect: (stop: Stop) => void; night: boolean; compact: boolean }) {
-  const gltf = useLoader(GLTFLoader, `${import.meta.env.BASE_URL}models/michelange-city.glb`)
+  const gltf = useLoader(GLTFLoader, `${import.meta.env.BASE_URL}models/michelange-city.glb`, configureGLTFLoader)
   const model = useMemo(() => {
     const clone = gltf.scene.clone(true)
     clone.updateMatrixWorld(true)
@@ -157,7 +160,7 @@ const roadPaths: [number, number][][] = [
 ]
 
 function RoadNetwork({ compact }: { compact: boolean }) {
-  const gltf = useLoader(GLTFLoader, `${import.meta.env.BASE_URL}models/assets/dirt-road.glb`)
+  const gltf = useLoader(GLTFLoader, `${import.meta.env.BASE_URL}models/assets/dirt-road.glb`, configureGLTFLoader)
   const tiles = useMemo(() => {
     const placements: { position: THREE.Vector3; rotation: THREE.Quaternion }[] = []
     roadPaths.forEach((path, pathIndex) => {
@@ -279,7 +282,7 @@ function GlobeLandscape() {
     `${import.meta.env.BASE_URL}models/assets/rock-large-a.glb`,
     `${import.meta.env.BASE_URL}models/assets/rock-large-d.glb`,
     `${import.meta.env.BASE_URL}models/assets/pond.glb`,
-  ])
+  ], configureGLTFLoader)
   const objects = useMemo(() => {
     const sources = [oak, detailed, rockA, rockD]
     const instances = landscapeSpots.map((spot, index) => {
@@ -314,7 +317,7 @@ function GlobeLandscape() {
 }
 
 function CloudBelt({ compact }: { compact: boolean }) {
-  const gltf = useLoader(GLTFLoader, `${import.meta.env.BASE_URL}models/assets/cumulus-cloud.glb`)
+  const gltf = useLoader(GLTFLoader, `${import.meta.env.BASE_URL}models/assets/cumulus-cloud.glb`, configureGLTFLoader)
   const clouds = useMemo(() => {
     const ring = compact ? [-135, -45, 45, 135] : [-155, -112, -68, -24, 20, 64, 108, 152]
     return ring.map((degrees, index) => {
@@ -459,7 +462,7 @@ function SceneAssetGate({ onReady }: { onReady: () => void }) {
     `${base}models/assets/rock-large-a.glb`,
     `${base}models/assets/rock-large-d.glb`,
     `${base}models/assets/pond.glb`,
-  ])
+  ], configureGLTFLoader)
   useLoader(THREE.TextureLoader, [
     `${base}models/assets/ground103/Ground103_1K-JPG_Color.jpg`,
     `${base}models/assets/ground103/Ground103_1K-JPG_NormalGL.jpg`,
