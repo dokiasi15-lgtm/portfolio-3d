@@ -200,7 +200,8 @@ function App() {
       : (currentIndex + direction + stops.length) % stops.length
     setSelected(stops[nextIndex])
   }
-  const reset = () => {
+  const returnToOverview = () => setSelected(undefined)
+  const exitCity = () => {
     audioRef.current?.pause()
     if (audioRef.current) audioRef.current.currentTime = 0
     setMusicOn(false)
@@ -209,7 +210,7 @@ function App() {
   }
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') reset()
+      if (event.key === 'Escape') returnToOverview()
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -244,7 +245,7 @@ function App() {
     </section>}
     {entered && <>
       <div className="city-canvas"><CityErrorBoundary onError={markSceneError}><Suspense fallback={null}><CityCanvas selected={selected} onSelect={choose} night={night} onReady={markCityReady} /></Suspense></CityErrorBoundary></div>
-      <header className="city-top"><button className="wordmark" onClick={reset}>MICHELANGE <span>MATABARO</span></button><div className="city-status"><span className="status-dot" /> KINSHASA, RDC <span className="status-separator">/</span> VUE {selected ? 'DE LIEU' : 'DE DESSUS'}</div></header>
+      <header className="city-top"><button className="wordmark" onClick={exitCity}>MICHELANGE <span>MATABARO</span></button><div className="city-status"><span className="status-dot" /> KINSHASA, RDC <span className="status-separator">/</span> VUE {selected ? 'DE LIEU' : 'DE DESSUS'}</div></header>
       <button className="day-night-toggle" onClick={() => setNight((value) => !value)} aria-pressed={night} aria-label={night ? 'Passer en mode jour' : 'Passer en mode nuit'}><span aria-hidden="true">{night ? '☼' : '☾'}</span>{night ? 'MODE JOUR' : 'MODE NUIT'}</button>
       <button className="music-toggle" onClick={toggleMusic} aria-pressed={musicOn} aria-label={musicOn ? 'Arrêter la musique' : 'Écouter la musique'}><span aria-hidden="true">{musicOn ? 'Ⅱ' : '▶'}</span>{musicOn ? 'MUSIQUE · ARRÊTER' : 'MUSIQUE · ÉCOUTER'}</button>
       <div className="globe-turn-controls" aria-label="Parcourir les lieux">
@@ -254,8 +255,8 @@ function App() {
       {!selected && <div className="city-intro"><p>PORTFOLIO D’ARCHITECTURE · 2026</p><h1>Une ville,<br /><em>plusieurs récits.</em></h1><span>Choisissez un lieu pour entrer dans son histoire.</span></div>}
       <nav className="district-nav" aria-label="Choisir un lieu dans la ville">{stops.map((stop, index) => <button key={stop.id} className={selected?.id === stop.id ? 'active' : ''} onClick={() => choose(stop)}><span>{String(index + 1).padStart(2, '0')}</span>{stop.name}</button>)}</nav>
       {!selected && <div className="city-legend"><span className="legend-dot" /> ROUTES PIÉTONNES <span className="legend-rule" /> TOUCHEZ UN REPÈRE POUR EXPLORER</div>}
-      {selected && <Dossier key={selected.id} stop={selected} close={reset} />}
-      <button className="overview-btn" onClick={reset}><span aria-hidden="true">⌂</span> VUE DE DESSUS</button>
+      {selected && <Dossier key={selected.id} stop={selected} close={returnToOverview} />}
+      <button className="overview-btn" onClick={returnToOverview}><span aria-hidden="true">⌂</span> VUE DE DESSUS</button>
       {!cityReady && <div className="city-preloader" role="status" aria-live="polite" aria-label={`Chargement de la ville : ${loadingProgress} pour cent`}>
         <div className="preloader-card"><span className="preloader-overline">MICHELANGE MATABARO · KINSHASA</span><h2>La ville prend forme.</h2><p>Préparation du globe, des bâtiments et du paysage.</p><div className="preloader-meter" role="progressbar" aria-label="Chargement de la ville" aria-valuemin={0} aria-valuemax={100} aria-valuenow={loadingProgress}><span style={{ width: `${loadingProgress}%` }} /></div><div className="preloader-caption"><span>CHARGEMENT</span><b>{loadingProgress}%</b></div></div>
       </div>}
