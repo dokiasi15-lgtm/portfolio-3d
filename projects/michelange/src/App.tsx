@@ -5,15 +5,17 @@ import './App.css'
 
 const CityCanvas = lazy(() => import('./CityCanvas'))
 
-class CityErrorBoundary extends Component<{ children: ReactNode; onError: () => void }, { failed: boolean }> {
-  state = { failed: false }
-  static getDerivedStateFromError() { return { failed: true } }
+class CityErrorBoundary extends Component<{ children: ReactNode; onError: (message: string) => void }, { failed: boolean; message: string }> {
+  state = { failed: false, message: '' }
+  static getDerivedStateFromError(error: unknown) {
+    return { failed: true, message: error instanceof Error ? error.message : String(error) }
+  }
   componentDidCatch(error: Error) {
     console.error('Le chargement de la scène 3D a échoué.', error)
-    this.props.onError()
+    this.props.onError(error.message)
   }
   render() {
-    if (this.state.failed) return <div className="city-load-error" role="alert"><span>SCÈNE 3D INDISPONIBLE</span><b>La ville n’a pas pu se charger.</b><p>Vérifie ta connexion, puis recharge cette page.</p><button onClick={() => window.location.reload()}>RECHARGER</button></div>
+    if (this.state.failed) return <div className="city-load-error" role="alert"><span>SCÈNE 3D INDISPONIBLE</span><b>La ville n’a pas pu se charger.</b><p>Erreur détectée : {this.state.message}</p><button onClick={() => window.location.reload()}>RECHARGER</button></div>
     return this.props.children
   }
 }
@@ -124,14 +126,14 @@ function App() {
   const [musicOn, setMusicOn] = useState(false)
   const [loadingProgress, setLoadingProgress] = useState(0)
   const [cityReady, setCityReady] = useState(false)
-  const [sceneError, setSceneError] = useState(false)
+  const [sceneError, setSceneError] = useState('')
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const markCityReady = useCallback(() => {
     setLoadingProgress(100)
     setCityReady(true)
   }, [])
-  const markSceneError = useCallback(() => {
-    setSceneError(true)
+  const markSceneError = useCallback((message: string) => {
+    setSceneError(message || 'Erreur non précisée par le navigateur')
     setLoadingProgress(100)
     setCityReady(true)
   }, [])
@@ -155,9 +157,12 @@ function App() {
     }
     manager.onError = (url) => {
       previousError?.(url)
-      markSceneError()
+      markSceneError(`Ressource inaccessible : ${url}`)
     }
-    const catchRuntimeFailure = () => markSceneError()
+    const catchRuntimeFailure = (event: Event) => {
+      const detail = event instanceof ErrorEvent ? event.message : (event as PromiseRejectionEvent).reason
+      markSceneError(detail instanceof Error ? detail.message : String(detail ?? 'Erreur JavaScript'))
+    }
     window.addEventListener('error', catchRuntimeFailure)
     window.addEventListener('unhandledrejection', catchRuntimeFailure)
     return () => {
@@ -172,7 +177,7 @@ function App() {
   const choose = (stop: Stop) => setSelected(stop)
   const enterCity = () => {
     setCityReady(false)
-    setSceneError(false)
+    setSceneError('')
     setLoadingProgress(0)
     setEntered(true)
     const playback = audioRef.current?.play()
@@ -231,7 +236,7 @@ function App() {
       {!cityReady && <div className="city-preloader" role="status" aria-live="polite" aria-label={`Chargement de la ville : ${loadingProgress} pour cent`}>
         <div className="preloader-card"><span className="preloader-overline">MICHELANGE MATABARO · KINSHASA</span><h2>La ville prend forme.</h2><p>Préparation du globe, des bâtiments et du paysage.</p><div className="preloader-meter" role="progressbar" aria-label="Chargement de la ville" aria-valuemin={0} aria-valuemax={100} aria-valuenow={loadingProgress}><span style={{ width: `${loadingProgress}%` }} /></div><div className="preloader-caption"><span>CHARGEMENT</span><b>{loadingProgress}%</b></div></div>
       </div>}
-      {sceneError && <div className="city-load-error" role="alert"><span>PROBLÈME DE CHARGEMENT</span><b>La ville n’a pas pu s’afficher.</b><p>Recharge la page. Si le problème revient, vérifie ta connexion Internet.</p><button onClick={() => window.location.reload()}>RECHARGER</button></div>}
+      {sceneError && <div className="city-load-error" role="alert"><span>PROBLÈME DE CHARGEMENT</span><b>La ville n’a pas pu s’afficher.</b><p>Erreur détectée : {sceneError}</p><button onClick={() => window.location.reload()}>RECHARGER</button></div>}
     </>}
   </main>
 }

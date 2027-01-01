@@ -38,7 +38,7 @@ function orientToGlobe(group: THREE.Group, x: number, z: number) {
   group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), globeNormal(x, z))
 }
 
-function CityModel({ onSelect, night }: { onSelect: (stop: Stop) => void; night: boolean }) {
+function CityModel({ onSelect, night, compact }: { onSelect: (stop: Stop) => void; night: boolean; compact: boolean }) {
   const gltf = useLoader(GLTFLoader, `${import.meta.env.BASE_URL}models/michelange-city.glb`)
   const model = useMemo(() => {
     const clone = gltf.scene.clone(true)
@@ -94,7 +94,7 @@ function CityModel({ onSelect, night }: { onSelect: (stop: Stop) => void; night:
           return copy
         }
         object.material = Array.isArray(object.material) ? object.material.map(copyMaterial) : copyMaterial(object.material)
-        object.castShadow = true
+        object.castShadow = !compact
         object.receiveShadow = true
       }
     })
@@ -156,17 +156,18 @@ const roadPaths: [number, number][][] = [
   [[-9.5, 0], [-7.8, -1.6], [-6.5, -2.4], [-5.5, -3]],
 ]
 
-function RoadNetwork() {
+function RoadNetwork({ compact }: { compact: boolean }) {
   const gltf = useLoader(GLTFLoader, `${import.meta.env.BASE_URL}models/assets/dirt-road.glb`)
   const tiles = useMemo(() => {
     const placements: { position: THREE.Vector3; rotation: THREE.Quaternion }[] = []
     roadPaths.forEach((path, pathIndex) => {
       const samples = smoothRoad(path)
       let lastPlaced: THREE.Vector3 | undefined
+      const tileSpacing = compact ? 2.35 : 1.75
       samples.forEach((sample, index) => {
         const point = new THREE.Vector3(sample[0], 0, sample[1])
-        if (pathIndex > 0 && point.distanceTo(new THREE.Vector3(-9.5, 0, 0)) < 1.75) return
-        if (lastPlaced && point.distanceTo(lastPlaced) < 1.75) return
+        if (pathIndex > 0 && point.distanceTo(new THREE.Vector3(-9.5, 0, 0)) < tileSpacing) return
+        if (lastPlaced && point.distanceTo(lastPlaced) < tileSpacing) return
         const before = samples[Math.max(0, index - 1)]
         const after = samples[Math.min(samples.length - 1, index + 1)]
         const beforeSurface = globeSurfacePoint(before[0], before[1])
@@ -185,11 +186,12 @@ function RoadNetwork() {
     gltf.scene.traverse((object) => { if (object instanceof THREE.Mesh) sourceMeshes.push(object) })
     return sourceMeshes.map((source) => {
       const instances = new THREE.InstancedMesh(source.geometry, source.material, placements.length)
-      instances.castShadow = true
+      instances.castShadow = !compact
       instances.receiveShadow = true
       const sourceTransform = inverseRoot.clone().multiply(source.matrixWorld)
       placements.forEach((placement, index) => {
-        const tileTransform = new THREE.Matrix4().compose(placement.position, placement.rotation, new THREE.Vector3(0.17, 0.17, 0.17))
+        const tileScale = compact ? 0.2 : 0.17
+        const tileTransform = new THREE.Matrix4().compose(placement.position, placement.rotation, new THREE.Vector3(tileScale, tileScale, tileScale))
         instances.setMatrixAt(index, tileTransform.multiply(sourceTransform))
       })
       instances.instanceMatrix.needsUpdate = true
@@ -197,7 +199,7 @@ function RoadNetwork() {
       instances.computeBoundingSphere()
       return instances
     })
-  }, [gltf.scene])
+  }, [gltf.scene, compact])
   return <group>{tiles.map((mesh, index) => <primitive key={index} object={mesh} />)}</group>
 }
 
@@ -311,10 +313,10 @@ function GlobeLandscape() {
   return <group>{objects.map((object, index) => <primitive key={index} object={object} />)}</group>
 }
 
-function CloudBelt() {
+function CloudBelt({ compact }: { compact: boolean }) {
   const gltf = useLoader(GLTFLoader, `${import.meta.env.BASE_URL}models/assets/cumulus-cloud.glb`)
   const clouds = useMemo(() => {
-    const ring = [-155, -112, -68, -24, 20, 64, 108, 152]
+    const ring = compact ? [-135, -45, 45, 135] : [-155, -112, -68, -24, 20, 64, 108, 152]
     return ring.map((degrees, index) => {
       const angle = THREE.MathUtils.degToRad(degrees)
       const polar = THREE.MathUtils.degToRad(index % 2 ? 76 : 83)
@@ -328,7 +330,7 @@ function CloudBelt() {
       cloud.scale.setScalar(scale)
       return cloud
     })
-  }, [gltf.scene])
+  }, [gltf.scene, compact])
   return <group>{clouds.map((cloud, index) => <primitive key={index} object={cloud} />)}</group>
 }
 
@@ -467,22 +469,22 @@ function SceneAssetGate({ onReady }: { onReady: () => void }) {
   return null
 }
 
-function City({ selected, onSelect, night, onReady }: { selected: Stop | undefined; onSelect: (stop: Stop) => void; night: boolean; onReady: () => void }) {
+function City({ selected, onSelect, night, onReady, compact }: { selected: Stop | undefined; onSelect: (stop: Stop) => void; night: boolean; onReady: () => void; compact: boolean }) {
   return <>
     <SceneAssetGate onReady={onReady} />
     <color attach="background" args={[night ? '#08121e' : '#b7d3db']} />
     <fog attach="fog" args={[night ? '#172838' : '#d0ded3', 52, 120]} />
     <ambientLight intensity={night ? 0.34 : 0.82} color={night ? '#8198bd' : '#ffffff'} />
     <hemisphereLight args={[night ? '#5d7195' : '#eaf4f3', night ? '#18202e' : '#586852', night ? 0.62 : 1.45]} />
-    <directionalLight position={[-18, 31, 14]} intensity={night ? 0.72 : 3.2} color={night ? '#8ca9db' : '#fff0d9'} castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-42} shadow-camera-right={42} shadow-camera-top={42} shadow-camera-bottom={-42} shadow-bias={-0.0002} />
+    <directionalLight position={[-18, 31, 14]} intensity={night ? 0.72 : 3.2} color={night ? '#8ca9db' : '#fff0d9'} castShadow={!compact} shadow-mapSize={compact ? [512, 512] : [1024, 1024]} shadow-camera-left={-42} shadow-camera-right={42} shadow-camera-top={42} shadow-camera-bottom={-42} shadow-bias={-0.0002} />
     <GlobeTurn selected={selected}>
       <group scale={DISTRICT_SCALE}>
         <Globe />
-        <CityModel onSelect={onSelect} night={night} />
-        <RoadNetwork />
+        <CityModel onSelect={onSelect} night={night} compact={compact} />
+        <RoadNetwork compact={compact} />
         <SpecialLandmarks />
         <GlobeLandscape />
-        <CloudBelt />
+        <CloudBelt compact={compact} />
         {stops.map((stop) => <Marker key={stop.id} stop={stop} active={selected?.id === stop.id} onSelect={onSelect} night={night} />)}
       </group>
     </GlobeTurn>
@@ -491,7 +493,8 @@ function City({ selected, onSelect, night, onReady }: { selected: Stop | undefin
 }
 
 export default function CityCanvas({ selected, onSelect, night, onReady }: { selected: Stop | undefined; onSelect: (stop: Stop) => void; night: boolean; onReady: () => void }) {
-  return <Canvas shadows dpr={[1, 1.35]} frameloop="demand" camera={{ position: [-14, 96, 14], fov: 52, near: 0.1, far: 220 }} gl={{ antialias: true, powerPreference: 'high-performance' }}>
-    <Suspense fallback={null}><City selected={selected} onSelect={onSelect} night={night} onReady={onReady} /></Suspense>
+  const compact = window.matchMedia('(max-width: 760px)').matches
+  return <Canvas shadows={!compact} dpr={compact ? 1 : [1, 1.2]} frameloop="demand" camera={{ position: [-14, 96, 14], fov: 52, near: 0.1, far: 220 }} gl={{ antialias: !compact, powerPreference: 'high-performance' }}>
+    <Suspense fallback={null}><City selected={selected} onSelect={onSelect} night={night} onReady={onReady} compact={compact} /></Suspense>
   </Canvas>
 }
