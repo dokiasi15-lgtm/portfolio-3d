@@ -27,7 +27,7 @@ const page = (number: number, title: string): Artifact => ({
 export const stops: Stop[] = [
   {
     id: 'map', name: 'Carte des projets', kind: 'Accueil du parcours · pages 02 & 07',
-    position: [-0.4, 0, -4.1], landmark: 'ProjectMap', accent: '#d7b77e',
+    position: [-4.3, 0, -4.8], landmark: 'ProjectMap', accent: '#d7b77e',
     pages: [page(2, 'Contenus'), page(7, 'Projets sélectionnés')],
     description: 'Une table d’orientation rassemble les projets et les étapes du portfolio. Choisissez un lieu sur la maquette pour passer de la vue de la ville à son dossier.',
     detail: 'Plan de visite · entrée de la ville.',
@@ -91,7 +91,7 @@ export const stops: Stop[] = [
   },
   {
     id: 'beyond', name: 'Au-delà des projets', kind: 'Conclusion · pages 51–52',
-    position: [-1.1, 0, 3.1], landmark: 'Horizon', accent: '#d9b47a',
+    position: [-4.5, 0, 2.5], landmark: 'Horizon', accent: '#d9b47a',
     pages: [page(51, 'Au-delà des projets'), page(52, 'Texte · au-delà des projets')],
     description: 'Un belvédère pour prendre du recul : les idées, les apprentissages et les prochaines directions du portfolio se rejoignent ici.',
     detail: 'Conclusion du portfolio · pages 51–52.',
@@ -107,7 +107,7 @@ export const stops: Stop[] = [
   },
   {
     id: 'contact', name: 'Contact & réseaux', kind: 'Dernière halte · page 53',
-    position: [1.3, 0, 5.2], landmark: 'ContactGate', accent: '#dfc18d',
+    position: [-2.2, 0, 5.7], landmark: 'ContactGate', accent: '#dfc18d',
     pages: [page(53, 'Merci')],
     description: 'La visite se termine sur une place ouverte pour préparer un échange autour d’un projet, d’une collaboration ou de la culture architecturale.',
     detail: 'Kinshasa · coordonnées à ajouter.',
