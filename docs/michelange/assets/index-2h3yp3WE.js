@@ -1,0 +1,1 @@
+import{t as e}from"./michelange-Chcr4qsh.js";e();

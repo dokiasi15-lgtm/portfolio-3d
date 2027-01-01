@@ -51,6 +51,17 @@ function CityModel({ onSelect, night }: { onSelect: (stop: Stop) => void; night:
     clone.scale.setScalar(scale)
     clone.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale)
     clone.updateMatrixWorld(true)
+    // Spread the portfolio's landmarks around the globe while preserving each Blender model.
+    for (const stop of stops) {
+      const landmark = clone.getObjectByName(stop.landmark)
+      if (!landmark || landmark === clone || !landmark.parent) continue
+      const landmarkCenter = new THREE.Box3().setFromObject(landmark).getCenter(new THREE.Vector3())
+      const targetCenter = new THREE.Vector3(stop.position[0], landmarkCenter.y, stop.position[2])
+      const localStart = landmark.parent.worldToLocal(landmarkCenter.clone())
+      const localTarget = landmark.parent.worldToLocal(targetCenter)
+      landmark.position.add(localTarget.sub(localStart))
+      clone.updateMatrixWorld(true)
+    }
     const materialCopies = new Map<THREE.Material, THREE.Material>()
     clone.traverse((object) => {
       if (object instanceof THREE.Mesh) {
@@ -127,95 +138,60 @@ function CityModel({ onSelect, night }: { onSelect: (stop: Stop) => void; night:
   return <primitive object={model} onClick={handleModelClick} />
 }
 
-function makeRibbon(points: [number, number][], width: number, altitude: number) {
-  const positions: number[] = []
-  const uvs: number[] = []
-  const indices: number[] = []
-  let along = 0
-  for (let i = 0; i < points.length; i += 1) {
-    if (i > 0) along += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])
-    const before = points[Math.max(i - 1, 0)]
-    const after = points[Math.min(i + 1, points.length - 1)]
-    const dx = after[0] - before[0]
-    const dz = after[1] - before[1]
-    const length = Math.hypot(dx, dz) || 1
-    const nx = -dz / length * width * 0.5
-    const nz = dx / length * width * 0.5
-    const left = globeSurfacePoint(points[i][0] + nx, points[i][1] + nz, altitude)
-    const right = globeSurfacePoint(points[i][0] - nx, points[i][1] - nz, altitude)
-    positions.push(left.x, left.y, left.z, right.x, right.y, right.z)
-    uvs.push(along / 3, 0, along / 3, width / 3)
-    if (i < points.length - 1) {
-      const j = i * 2
-      indices.push(j, j + 2, j + 1, j + 1, j + 2, j + 3)
-    }
-  }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
-  geometry.setIndex(indices)
-  geometry.computeVertexNormals()
-  return geometry
-}
-
 function smoothRoad(points: [number, number][]) {
   const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal')
   return curve.getPoints(Math.max(18, points.length * 9)).map((point) => [point.x, point.z] as [number, number])
 }
 
-function offsetRoad(points: [number, number][], amount: number) {
-  return points.map((point, index) => {
-    const before = points[Math.max(index - 1, 0)]
-    const after = points[Math.min(index + 1, points.length - 1)]
-    const dx = after[0] - before[0]
-    const dz = after[1] - before[1]
-    const length = Math.hypot(dx, dz) || 1
-    return [point[0] - dz / length * amount, point[1] + dx / length * amount] as [number, number]
-  })
-}
-
 const roadPaths: [number, number][][] = [
-  [[-17, -6.4], [-15.4, -4.8], [-13.2, -3.5], [-11.3, -1.8], [-10.27, -0.78], [-8.7, 0.2], [-7.1, 1.5], [-5.4, 2.9], [-4.0, 4.2], [-2.2, 5.7]],
-  [[-15.4, -4.8], [-15.7, -2.5], [-15.55, -0.39], [-15.65, 1.4], [-15.72, 3.22]],
-  [[-13.2, -3.5], [-13.7, -2.2], [-13.9, -0.85], [-14.7, 0.3], [-15.55, -0.39]],
-  [[-8.7, 0.2], [-8.55, 2.0], [-8.8, 3.6], [-9.57, 5.41]],
-  [[-7.1, 1.5], [-5.6, 0.7], [-4.4, 0.05], [-3.1, -0.5]],
-  [[-4.4, 0.05], [-4.35, -1.5], [-4.3, -3.2], [-4.3, -4.8]],
-  [[-5.4, 2.9], [-5.1, 3.7], [-4.8, 4.5]],
-  [[-5.4, 2.9], [-5.0, 2.75], [-4.5, 2.5]],
+  [[-9.5, 0], [-9.3, -2.3], [-9.4, -5], [-9.5, -7.5], [-9.5, -10]],
+  [[-9.5, 0], [-7, -1.2], [-4.8, -3.4], [-3, -7]],
+  [[-9.5, 0], [-12, -1.6], [-15, -2.5], [-18, -1.5], [-20, 0]],
+  [[-9.5, 0], [-7.5, 1.8], [-5, 3], [-2, 3.5]],
+  [[-9.5, 0], [-9.6, 2.8], [-9.5, 6], [-9.5, 10]],
+  [[-9.5, 0], [-12.3, 1.8], [-14.5, 4], [-16, 6]],
+  [[-9.5, 0], [-12.5, -2], [-14.5, -4.8], [-16, -6.5]],
+  [[-9.5, 0], [-7, 3], [-5.2, 6], [-4, 9]],
+  [[-9.5, 0], [-7.4, -3.8], [-5.8, -7.6], [-4.5, -11]],
+  [[-9.5, 0], [-7.8, -1.6], [-6.5, -2.4], [-5.5, -3]],
 ]
 
 function RoadNetwork() {
-  const [soilColor, soilNormal, soilRoughness] = useLoader(THREE.TextureLoader, [
-    `${import.meta.env.BASE_URL}models/assets/ground103/Ground103_1K-JPG_Color.jpg`,
-    `${import.meta.env.BASE_URL}models/assets/ground103/Ground103_1K-JPG_NormalGL.jpg`,
-    `${import.meta.env.BASE_URL}models/assets/ground103/Ground103_1K-JPG_Roughness.jpg`,
-  ])
-  soilColor.colorSpace = THREE.SRGBColorSpace
-  for (const texture of [soilColor, soilNormal, soilRoughness]) {
-    texture.wrapS = THREE.RepeatWrapping
-    texture.wrapT = THREE.RepeatWrapping
-  }
-  const roads = useMemo(() => roadPaths.map((path, index) => {
-    const points = smoothRoad(path)
-    return {
-      id: `street-${index}`,
-      curb: makeRibbon(points, 1.2, 0.038),
-      asphalt: makeRibbon(points, 0.72, 0.055),
-      leftWalk: makeRibbon(offsetRoad(points, 0.46), 0.2, 0.07),
-      rightWalk: makeRibbon(offsetRoad(points, -0.46), 0.2, 0.07),
-      markings: null,
-    }
-  }), [])
-  return <group>
-    {roads.map((road) => <group key={road.id}>
-      <mesh geometry={road.curb} receiveShadow><meshStandardMaterial color="#b9b39f" roughness={0.95} /></mesh>
-      <mesh geometry={road.asphalt} receiveShadow><meshStandardMaterial map={soilColor} normalMap={soilNormal} roughnessMap={soilRoughness} normalScale={new THREE.Vector2(0.35, 0.35)} roughness={0.98} /></mesh>
-      <mesh geometry={road.leftWalk} receiveShadow><meshStandardMaterial color="#c9c1ae" roughness={0.94} /></mesh>
-      <mesh geometry={road.rightWalk} receiveShadow><meshStandardMaterial color="#c9c1ae" roughness={0.94} /></mesh>
-      {road.markings && <mesh geometry={road.markings}><meshBasicMaterial color="#e9dfca" transparent opacity={0.76} /></mesh>}
-    </group>)}
-  </group>
+  const gltf = useLoader(GLTFLoader, `${import.meta.env.BASE_URL}models/assets/dirt-road.glb`)
+  const tiles = useMemo(() => {
+    const placed: THREE.Group[] = []
+    roadPaths.forEach((path, pathIndex) => {
+      const samples = smoothRoad(path)
+      let lastPlaced: THREE.Vector3 | undefined
+      samples.forEach((sample, index) => {
+        const point = new THREE.Vector3(sample[0], 0, sample[1])
+        if (pathIndex > 0 && point.distanceTo(new THREE.Vector3(-9.5, 0, 0)) < 1.75) return
+        if (lastPlaced && point.distanceTo(lastPlaced) < 1.75) return
+        const before = samples[Math.max(0, index - 1)]
+        const after = samples[Math.min(samples.length - 1, index + 1)]
+        const beforeSurface = globeSurfacePoint(before[0], before[1])
+        const afterSurface = globeSurfacePoint(after[0], after[1])
+        const normal = globeNormal(sample[0], sample[1])
+        const tangent = afterSurface.sub(beforeSurface).projectOnPlane(normal).normalize()
+        const right = new THREE.Vector3().crossVectors(normal, tangent).normalize()
+        const frame = new THREE.Matrix4().makeBasis(right, normal, tangent)
+        const tile = gltf.scene.clone(true)
+        tile.position.copy(globeSurfacePoint(sample[0], sample[1], 0.055))
+        tile.quaternion.setFromRotationMatrix(frame)
+        tile.scale.setScalar(0.17)
+        tile.traverse((object) => {
+          if (object instanceof THREE.Mesh) {
+            object.castShadow = true
+            object.receiveShadow = true
+          }
+        })
+        placed.push(tile)
+        lastPlaced = point
+      })
+    })
+    return placed
+  }, [gltf.scene])
+  return <group>{tiles.map((tile, index) => <primitive key={index} object={tile} />)}</group>
 }
 
 function Marker({ stop, active, onSelect, night }: { stop: Stop; active: boolean; onSelect: (stop: Stop) => void; night: boolean }) {
@@ -246,12 +222,11 @@ function Marker({ stop, active, onSelect, night }: { stop: Stop; active: boolean
 }
 
 function SpecialLandmarks() {
-  const map = globeSurfacePoint(-4.3, -4.8, 0.04)
-  const memorial = globeSurfacePoint(-4.8, 4.5, 0.04)
-  const horizon = globeSurfacePoint(-4.5, 2.5, 0.04)
-  const contact = globeSurfacePoint(-2.2, 5.7, 0.04)
+  const map = globeSurfacePoint(-5.5, -3, 0.04)
+  const memorial = globeSurfacePoint(-16, 6, 0.04)
+  const contact = globeSurfacePoint(-4, 9, 0.04)
   return <group>
-    <group position={map} rotation={[0, -0.22, 0]} ref={(group) => { if (group) orientToGlobe(group, -4.3, -4.8) }}>
+    <group position={map} rotation={[0, -0.22, 0]} ref={(group) => { if (group) orientToGlobe(group, -5.5, -3) }}>
       <mesh position={[0, 0.36, 0]}><boxGeometry args={[2.4, 0.18, 1.7]} /><meshStandardMaterial color="#c9bea7" roughness={0.9} /></mesh>
       <mesh position={[0, 0.48, 0]}><boxGeometry args={[2.14, 0.08, 1.43]} /><meshStandardMaterial color="#526650" roughness={0.96} /></mesh>
       <mesh position={[0, 0.54, 0]}><boxGeometry args={[1.75, 0.025, 0.11]} /><meshStandardMaterial color="#e1c994" roughness={0.8} /></mesh>
@@ -260,22 +235,73 @@ function SpecialLandmarks() {
       <mesh position={[0, 0.8, -0.66]}><cylinderGeometry args={[0.045, 0.045, 0.38, 8]} /><meshStandardMaterial color="#d7c7a5" /></mesh>
       <mesh position={[0, 1.02, -0.66]}><sphereGeometry args={[0.09, 10, 8]} /><meshStandardMaterial color="#e8ca8d" emissive="#8d6446" emissiveIntensity={0.18} /></mesh>
     </group>
-    <group position={memorial} ref={(group) => { if (group) orientToGlobe(group, -4.8, 4.5) }}>
+    <group position={memorial} ref={(group) => { if (group) orientToGlobe(group, -16, 6) }}>
       <mesh position={[0, 0.1, 0]}><cylinderGeometry args={[1.2, 1.35, 0.2, 32]} /><meshStandardMaterial color="#c7b79b" roughness={0.94} /></mesh>
       <mesh position={[0, 0.9, 0]}><cylinderGeometry args={[0.14, 0.28, 1.45, 5]} /><meshStandardMaterial color="#ad7658" roughness={0.8} /></mesh>
       <mesh position={[0, 1.85, 0]}><octahedronGeometry args={[0.23, 0]} /><meshStandardMaterial color="#e1c58e" emissive="#8d6446" emissiveIntensity={0.16} /></mesh>
     </group>
-    <group position={horizon} ref={(group) => { if (group) orientToGlobe(group, -4.5, 2.5) }}>
-      <mesh position={[0, 1.1, 0]}><torusGeometry args={[1.2, 0.08, 8, 40, Math.PI]} /><meshStandardMaterial color="#a99a7b" metalness={0.12} roughness={0.7} /></mesh>
-      <mesh position={[-1.2, 0.56, 0]}><boxGeometry args={[0.14, 1.12, 0.16]} /><meshStandardMaterial color="#a99a7b" /></mesh>
-      <mesh position={[1.2, 0.56, 0]}><boxGeometry args={[0.14, 1.12, 0.16]} /><meshStandardMaterial color="#a99a7b" /></mesh>
-    </group>
-    <group position={contact} ref={(group) => { if (group) orientToGlobe(group, -2.2, 5.7) }}>
+    <group position={contact} ref={(group) => { if (group) orientToGlobe(group, -4, 9) }}>
       <mesh position={[0, 1, 0]}><boxGeometry args={[1.8, 1.8, 0.14]} /><meshStandardMaterial color="#d2b88b" roughness={0.8} /></mesh>
       <mesh position={[0, 1, 0.1]}><boxGeometry args={[1.38, 1.38, 0.05]} /><meshStandardMaterial color="#728579" roughness={0.95} /></mesh>
       <mesh position={[0, 2.05, 0]}><sphereGeometry args={[0.12, 12, 8]} /><meshStandardMaterial color="#eee2c9" emissive="#aa8858" emissiveIntensity={0.2} /></mesh>
     </group>
   </group>
+}
+
+const landscapeSpots = [
+  { asset: 0, position: [-13.2, -9] as [number, number], scale: 0.72 },
+  { asset: 1, position: [-1.5, -12] as [number, number], scale: 0.8 },
+  { asset: 0, position: [-17.3, -3.6] as [number, number], scale: 0.86 },
+  { asset: 1, position: [-12.5, -5.2] as [number, number], scale: 0.72 },
+  { asset: 0, position: [-5.5, 1] as [number, number], scale: 0.7 },
+  { asset: 1, position: [-15.8, 9] as [number, number], scale: 0.78 },
+  { asset: 0, position: [-6.2, 7.4] as [number, number], scale: 0.85 },
+  { asset: 1, position: [-18.3, 3] as [number, number], scale: 0.68 },
+  { asset: 2, position: [-12.2, -4.5] as [number, number], scale: 0.5 },
+  { asset: 3, position: [-3.2, -1.2] as [number, number], scale: 0.46 },
+  { asset: 2, position: [-13.4, 10.4] as [number, number], scale: 0.56 },
+  { asset: 3, position: [-3.8, 5.5] as [number, number], scale: 0.4 },
+]
+
+function GlobeLandscape() {
+  const [oak, detailed, rockA, rockD, pond] = useLoader(GLTFLoader, [
+    `${import.meta.env.BASE_URL}models/assets/tree-oak.glb`,
+    `${import.meta.env.BASE_URL}models/assets/tree-detailed.glb`,
+    `${import.meta.env.BASE_URL}models/assets/rock-large-a.glb`,
+    `${import.meta.env.BASE_URL}models/assets/rock-large-d.glb`,
+    `${import.meta.env.BASE_URL}models/assets/pond.glb`,
+  ])
+  const objects = useMemo(() => {
+    const sources = [oak, detailed, rockA, rockD]
+    const instances = landscapeSpots.map((spot, index) => {
+      const object = sources[spot.asset].scene.clone(true)
+      object.position.copy(globeSurfacePoint(spot.position[0], spot.position[1], 0.04))
+      orientToGlobe(object, spot.position[0], spot.position[1])
+      object.rotateY(index * 1.71)
+      object.scale.setScalar(spot.scale)
+      object.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          child.castShadow = true
+          child.receiveShadow = true
+        }
+      })
+      return object
+    })
+    const water = pond.scene.clone(true)
+    water.position.copy(globeSurfacePoint(-13, 10, 0.06))
+    orientToGlobe(water, -13, 10)
+    water.rotateY(0.55)
+    water.scale.setScalar(0.78)
+    water.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        child.castShadow = true
+        child.receiveShadow = true
+      }
+    })
+    instances.push(water)
+    return instances
+  }, [oak.scene, detailed.scene, rockA.scene, rockD.scene, pond.scene])
+  return <group>{objects.map((object, index) => <primitive key={index} object={object} />)}</group>
 }
 
 function CloudBelt() {
@@ -317,6 +343,45 @@ function Globe() {
   </mesh>
 }
 
+function selectedGlobeAngle(selected: Stop | undefined) {
+  if (!selected) return 0
+  const dx = selected.position[0] - GLOBE_CENTER_X
+  const dz = selected.position[2] - GLOBE_CENTER_Z
+  return -Math.atan2(dx, dz)
+}
+
+function turnY(vector: THREE.Vector3, angle: number) {
+  return vector.applyAxisAngle(new THREE.Vector3(0, 1, 0), angle)
+}
+
+function GlobeTurn({ selected, children }: { selected: Stop | undefined; children: React.ReactNode }) {
+  const group = useRef<THREE.Group | null>(null)
+  const { invalidate } = useThree()
+  const targetAngle = useRef(0)
+  useEffect(() => {
+    targetAngle.current = selectedGlobeAngle(selected)
+    invalidate()
+  }, [selected, invalidate])
+  useFrame(() => {
+    const globe = group.current
+    if (!globe) return
+    const current = globe.rotation.y
+    const difference = Math.atan2(Math.sin(targetAngle.current - current), Math.cos(targetAngle.current - current))
+    if (Math.abs(difference) > 0.001) {
+      globe.rotation.y += difference * 0.075
+      invalidate()
+    } else if (globe.rotation.y !== targetAngle.current) {
+      globe.rotation.y = targetAngle.current
+      invalidate()
+    }
+  })
+  return <group position={[GLOBE_CENTER_X * DISTRICT_SCALE, 0, GLOBE_CENTER_Z * DISTRICT_SCALE]}>
+    <group ref={group}>
+      <group position={[-GLOBE_CENTER_X * DISTRICT_SCALE, 0, -GLOBE_CENTER_Z * DISTRICT_SCALE]}>{children}</group>
+    </group>
+  </group>
+}
+
 function ViewControls({ selected }: { selected: Stop | undefined }) {
   const { camera, gl, invalidate, size } = useThree()
   const controls = useRef<OrbitControls | null>(null)
@@ -350,6 +415,9 @@ function ViewControls({ selected }: { selected: Stop | undefined }) {
     if (selected) {
       const surface = globeSurfacePoint(selected.position[0], selected.position[2], 0.55).multiplyScalar(DISTRICT_SCALE)
       const normal = globeNormal(selected.position[0], selected.position[2])
+      const angle = selectedGlobeAngle(selected)
+      turnY(surface.sub(new THREE.Vector3(GLOBE_CENTER_X * DISTRICT_SCALE, 0, GLOBE_CENTER_Z * DISTRICT_SCALE)), angle).add(new THREE.Vector3(GLOBE_CENTER_X * DISTRICT_SCALE, 0, GLOBE_CENTER_Z * DISTRICT_SCALE))
+      turnY(normal, angle)
       desiredTarget.current.copy(surface)
       desiredPosition.current.copy(surface).addScaledVector(normal, mobile ? 8.2 : 10.2).add(new THREE.Vector3(3, 0, 5))
     } else {
@@ -378,14 +446,17 @@ function City({ selected, onSelect, night }: { selected: Stop | undefined; onSel
     <ambientLight intensity={night ? 0.34 : 0.82} color={night ? '#8198bd' : '#ffffff'} />
     <hemisphereLight args={[night ? '#5d7195' : '#eaf4f3', night ? '#18202e' : '#586852', night ? 0.62 : 1.45]} />
     <directionalLight position={[-18, 31, 14]} intensity={night ? 0.72 : 3.2} color={night ? '#8ca9db' : '#fff0d9'} castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-42} shadow-camera-right={42} shadow-camera-top={42} shadow-camera-bottom={-42} shadow-bias={-0.0002} />
-    <group scale={DISTRICT_SCALE}>
-      <Globe />
-      <CityModel onSelect={onSelect} night={night} />
-      <RoadNetwork />
-      <SpecialLandmarks />
-      <CloudBelt />
-      {stops.map((stop) => <Marker key={stop.id} stop={stop} active={selected?.id === stop.id} onSelect={onSelect} night={night} />)}
-    </group>
+    <GlobeTurn selected={selected}>
+      <group scale={DISTRICT_SCALE}>
+        <Globe />
+        <CityModel onSelect={onSelect} night={night} />
+        <RoadNetwork />
+        <SpecialLandmarks />
+        <GlobeLandscape />
+        <CloudBelt />
+        {stops.map((stop) => <Marker key={stop.id} stop={stop} active={selected?.id === stop.id} onSelect={onSelect} night={night} />)}
+      </group>
+    </GlobeTurn>
     <ViewControls selected={selected} />
   </>
 }

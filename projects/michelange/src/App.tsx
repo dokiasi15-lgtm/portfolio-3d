@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { stops, type Artifact, type Stop } from './portfolio-data'
 import './App.css'
 
@@ -6,6 +6,10 @@ const CityCanvas = lazy(() => import('./CityCanvas'))
 
 function ArrowIcon() {
   return <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M5 15 15 5M6 5h9v9" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" /></svg>
+}
+
+function TurnIcon({ direction }: { direction: 'left' | 'right' }) {
+  return <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><path d={direction === 'left' ? 'M14.5 5 7.5 12l7 7M8 12h10' : 'M9.5 5l7 7-7 7M16 12H6'} stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
 }
 
 function AcademyPath({ stop, openArtifact }: { stop: Stop; openArtifact: (artifact: Artifact) => void }) {
@@ -103,7 +107,31 @@ function App() {
   const [entered, setEntered] = useState(false)
   const [selected, setSelected] = useState<Stop>()
   const [night, setNight] = useState(false)
+  const [musicOn, setMusicOn] = useState(false)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
   const choose = (stop: Stop) => setSelected(stop)
+  const enterCity = () => {
+    setEntered(true)
+    const playback = audioRef.current?.play()
+    if (playback) void playback.then(() => setMusicOn(true)).catch(() => setMusicOn(false))
+  }
+  const toggleMusic = () => {
+    const audio = audioRef.current
+    if (!audio) return
+    if (musicOn) {
+      audio.pause()
+      setMusicOn(false)
+    } else {
+      void audio.play().then(() => setMusicOn(true)).catch(() => setMusicOn(false))
+    }
+  }
+  const navigate = (direction: -1 | 1) => {
+    const currentIndex = selected ? stops.findIndex((stop) => stop.id === selected.id) : -1
+    const nextIndex = currentIndex < 0
+      ? (direction === 1 ? 0 : stops.length - 1)
+      : (currentIndex + direction + stops.length) % stops.length
+    setSelected(stops[nextIndex])
+  }
   const reset = () => setSelected(undefined)
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -113,12 +141,13 @@ function App() {
     return () => window.removeEventListener('keydown', key)
   }, [])
   return <main className={`portfolio ${entered ? 'is-entered' : ''} ${selected ? 'has-selection' : ''}`}>
+    <audio ref={audioRef} src={`${import.meta.env.BASE_URL}audio/circe-audio.mp4`} loop preload="none" aria-hidden="true" />
     {!entered && <section className="cover">
       <div className="cover-grain" />
       <header className="cover-header"><span className="brand-mark">M.</span><span>MICHELANGE<br />MATABARO</span><span className="cover-meta">PORTFOLIO D’ARCHITECTURE · 2026</span></header>
       <CoverArt />
       <div className="cover-copy"><span className="cover-line" /><p className="cover-overline">ARCHITECTURE · KINSHASA</p><h1>Michelange<br /><em>Matabaro</em></h1><p className="cover-title">UNE VILLE POUR RACONTER<br />UN PARCOURS ET DES PROJETS.</p>
-        <button className="start-button" onClick={() => setEntered(true)}><span>Entrer dans la ville</span><b><ArrowIcon /></b></button>
+        <button className="start-button" onClick={enterCity}><span>Entrer dans la ville</span><b><ArrowIcon /></b></button>
       </div>
       <div className="cover-bottom"><span>PORTFOLIO INTERACTIF</span><span>FAITES DÉFILER · CHOISISSEZ UN LIEU</span><span>KINSHASA · RDC</span></div>
     </section>}
@@ -126,6 +155,11 @@ function App() {
       <div className="city-canvas"><Suspense fallback={<div className="city-loading">La ville prend forme…</div>}><CityCanvas selected={selected} onSelect={choose} night={night} /></Suspense></div>
       <header className="city-top"><button className="wordmark" onClick={reset}>MICHELANGE <span>MATABARO</span></button><div className="city-status"><span className="status-dot" /> KINSHASA, RDC <span className="status-separator">/</span> VUE {selected ? 'DE LIEU' : 'DE DESSUS'}</div></header>
       <button className="day-night-toggle" onClick={() => setNight((value) => !value)} aria-pressed={night} aria-label={night ? 'Passer en mode jour' : 'Passer en mode nuit'}><span aria-hidden="true">{night ? '☼' : '☾'}</span>{night ? 'MODE JOUR' : 'MODE NUIT'}</button>
+      <button className="music-toggle" onClick={toggleMusic} aria-pressed={musicOn} aria-label={musicOn ? 'Arrêter la musique' : 'Écouter la musique'}><span aria-hidden="true">{musicOn ? 'Ⅱ' : '▶'}</span>{musicOn ? 'MUSIQUE · ARRÊTER' : 'MUSIQUE · ÉCOUTER'}</button>
+      <div className="globe-turn-controls" aria-label="Parcourir les lieux">
+        <button onClick={() => navigate(-1)} aria-label="Lieu précédent"><TurnIcon direction="left" /><span>PRÉCÉDENT</span></button>
+        <button onClick={() => navigate(1)} aria-label="Lieu suivant"><span>SUIVANT</span><TurnIcon direction="right" /></button>
+      </div>
       {!selected && <div className="city-intro"><p>PORTFOLIO D’ARCHITECTURE · 2026</p><h1>Une ville,<br /><em>plusieurs récits.</em></h1><span>Choisissez un lieu pour entrer dans son histoire.</span></div>}
       <nav className="district-nav" aria-label="Choisir un lieu dans la ville">{stops.map((stop, index) => <button key={stop.id} className={selected?.id === stop.id ? 'active' : ''} onClick={() => choose(stop)}><span>{String(index + 1).padStart(2, '0')}</span>{stop.name}</button>)}</nav>
       {!selected && <div className="city-legend"><span className="legend-dot" /> ROUTES PIÉTONNES <span className="legend-rule" /> TOUCHEZ UN REPÈRE POUR EXPLORER</div>}
